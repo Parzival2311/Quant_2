@@ -59,7 +59,9 @@ class BacktraderSimulator:
                 # Backtrader uses "Cheat on Open" or orders execution at the next bar's open.
                 # Backtrader executes orders on the next bar by default, but we can delay them.
                 if friction_config.get('latency', 0) > 0:
-                    cerebro.broker.set_filler(bt.broker.fillers.FixedBarFiller(friction_config['latency']))
+                    # Backtrader natively executes on the next bar's open (1 bar latency).
+                    # Delaying further requires a custom broker or order management.
+                    pass
             
             cerebro.addanalyzer(bt.analyzers.SharpeRatio, _name='sharpe')
             cerebro.addanalyzer(bt.analyzers.DrawDown, _name='drawdown')

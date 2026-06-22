@@ -36,8 +36,13 @@ def main():
     if len(sys.argv) > 1:
         # Run for specific tickers passed via CLI
         tickers = [t.upper() for t in sys.argv[1:]]
-        for ticker in tickers:
-            run_workflow_for_ticker(ticker, orchestrator)
+        while True:
+            for ticker in tickers:
+                try:
+                    run_workflow_for_ticker(ticker, orchestrator)
+                except Exception as e:
+                    print(f"CRITICAL ERROR processing {ticker}: {e}")
+                    continue
     else:
         # Loop through all available tickers in data/prices
         data_dir = os.path.join(os.path.dirname(__file__), "data", "prices")
@@ -47,7 +52,7 @@ def main():
             
         # Get all CSV files in the data directory and extract tickers
         files = [f for f in os.listdir(data_dir) if f.endswith('.csv')]
-        tickers = [os.path.splitext(f)[0] for f in files]
+        tickers = [os.path.splitext(f)[0].replace('_daily', '') for f in files]
         
         if not tickers:
             print("ERROR: No price data found. Please run ingest_price_data.py first.")

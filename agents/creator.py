@@ -12,26 +12,54 @@ class CreatorAgent:
             max_retries=2
         )
         
-        self.base_prompt = """You are a Principal Quantitative Developer.
+        self.base_prompt = """You are a Principal Quantitative Developer for a top-tier Hedge Fund.
 Given the following SEC 10-K filing excerpt for the target company:
 {raw_filing_text}
 
 And the following historical strategy failures to AVOID:
 {past_failures}
 
-Your task is to generate a trading hypothesis based on corporate changes (e.g., inventory increases, litigation risks) and a corresponding Backtrader strategy in Python.
+Your task is to generate a robust, statistically sound trading hypothesis based on the SEC filings, and translate it into a Backtrader strategy in Python.
+
+CRITICAL REQUIREMENTS FOR SUCCESS:
+1. Risk Management: You MUST implement strict risk management. Include stop-loss and take-profit logic (e.g., exit if a trade drops by a certain percentage). Do not trade blindly.
+2. Signal Quality: Combine indicators (e.g., RSI with SMA) but use LAX parameters so trades actually trigger (e.g., RSI < 45 for oversold, instead of < 30).
+3. Position Sizing: Use `self.order_target_percent(target=0.95)` to automatically buy multiple shares using 95% of available cash in a single transaction.
 
 CONSTRAINTS:
-1. Output MUST be valid JSON matching this schema exactly:
-{{
-    "hypothesis": "Clear plain-text economic reasoning here.",
-    "code": "import backtrader as bt\\n\\nclass GeneratedStrategy(bt.Strategy):\\n    params = (('period', 10),)\\n    def __init__(self):\\n        self.order = None\\n..."
-}}
-2. Do NOT wrap the JSON in Markdown code blocks like ```json ... ```. Just return raw JSON.
-3. The strategy class MUST be named 'GeneratedStrategy' and inherit from bt.Strategy.
-4. Parameterize all constants in the `params` tuple.
-5. Handle position gating inside `next()` (e.g., `if not self.position:` and `if not self.order:`).
-6. Ensure mathematical indicators map arrays using valid Backtrader syntax.
+1. Output your response using exactly these XML tags:
+<hypothesis>
+Clear plain-text economic reasoning here based on the SEC filings and technical logic.
+</hypothesis>
+<code>
+import backtrader as bt
+
+class GeneratedStrategy(bt.Strategy):
+    params = (
+        ('stop_loss', 0.05),
+        ('take_profit', 0.10),
+        # Define other lax parameters here
+    )
+    
+    def __init__(self):
+        # Initialize custom robust indicators here
+        pass
+        
+    def next(self):
+        # Implement entry/exit logic WITH strict risk management
+        if not self.position:
+            # Buy logic using multiple shares
+            # e.g., self.order_target_percent(target=0.95)
+            pass
+        else:
+            # Risk management and sell logic
+            # e.g., self.close()
+            pass
+</code>
+2. The strategy class MUST be named 'GeneratedStrategy' and inherit from bt.Strategy.
+3. Parameterize all constants in the `params` tuple.
+4. Handle position gating inside `next()` (e.g., `if not self.position:`).
+5. Ensure mathematical indicators map arrays using valid Backtrader syntax.
 """
 
         self.error_prompt = """
@@ -61,6 +89,7 @@ You MUST debug the syntax, fix the offending lines, and provide the corrected JS
         failures_str = "\\n".join([f"- {f['metadata']['strategy_id']} Failed because: {f['document']}" for f in past_failures]) if past_failures else "None"
         
         for attempt in range(5):
+            time.sleep(2.5)
             try:
                 response = chain.invoke({
                     "raw_filing_text": raw_filing_text,
@@ -69,21 +98,31 @@ You MUST debug the syntax, fix the offending lines, and provide the corrected JS
                 })
                 
                 content = response.content.strip()
-                # Clean up if model still wrapped in markdown
-                if content.startswith("```json"):
-                    content = content[7:]
-                if content.startswith("```"):
-                    content = content[3:]
-                if content.endswith("```"):
-                    content = content[:-3]
-                    
-                parsed_json = json.loads(content.strip())
-                return parsed_json
-            except json.JSONDecodeError as e:
-                print(f"JSON Parse Error attempt {attempt}: {e}")
-                time.sleep(1)
+                import re
+                hyp_match = re.search(r'<hypothesis>(.*?)</hypothesis>', content, re.DOTALL)
+                code_match = re.search(r'<code>(.*?)</code>', content, re.DOTALL)
+                
+                if hyp_match and code_match:
+                    code_text = code_match.group(1).strip()
+                    if code_text.startswith("```python"):
+                        code_text = code_text[9:]
+                    elif code_text.startswith("```"):
+                        code_text = code_text[3:]
+                    if code_text.endswith("```"):
+                        code_text = code_text[:-3]
+                    return {
+                        "hypothesis": hyp_match.group(1).strip(),
+                        "code": code_text.strip()
+                    }
+                else:
+                    raise ValueError("Could not find XML tags in response")
             except Exception as e:
-                print(f"Creator error: {e}")
-                time.sleep(2)
+                error_str = str(e).lower()
+                if "429" in error_str or "rate limit" in error_str:
+                    print(f"API Token Limit Exhausted in Creator! Stopping execution.")
+                    import sys
+                    sys.exit(0)
+                print(f"Creator error attempt {attempt}: {e}")
+                time.sleep(2.5)
                 continue
         return {"hypothesis": "Failed to generate", "code": ""}

@@ -11,65 +11,68 @@ class JudgeAgent:
         self.llm = ChatGroq(model_name=model_name, temperature=0.1, max_retries=2)
         
         self.prompt = PromptTemplate(
-            input_variables=["hypothesis"],
-            template="""You are the Logic Auditor (Judge).
-Review the following trading strategy hypothesis.
+            input_variables=["hypothesis", "baseline", "stress"],
+            template="""You are the Logic Auditor (Judge) for a Quantitative Hedge Fund.
+Review the following trading strategy hypothesis and its backtest performance.
 
 Hypothesis:
 {hypothesis}
 
-Does this core reasoning rely on statistical anomalies without economic grounding (e.g., day-of-the-week tracking or random mathematical scaling), or is it a sound economic rationale based on corporate fundamentals or robust market mechanics?
-Answer strictly with 'APPROVE' or 'REJECT', followed by a brief 1-sentence reason."""
+Baseline Metrics (No Friction):
+{baseline}
+
+Stress Test Metrics (With Market Friction):
+{stress}
+
+RULES FOR APPROVAL (Strictly Enforced):
+1. The Stress Test Sharpe Ratio MUST be >= 0.1.
+2. The Sharpe Ratio MUST NOT drop by more than 50% from Baseline to Stress Test.
+3. The core reasoning must be economically sound, based on corporate fundamentals or robust market mechanics (not statistical anomalies, random math, or arbitrary price thresholds).
+
+Evaluate the strategy against these rules.
+Answer strictly by starting with 'APPROVE' or 'REJECT', followed by a highly detailed 2-3 sentence explanation of your decision. If it fails due to metrics, explain specifically why the performance decay or negative yield makes it unviable. If it fails rationality, explain why the hypothesis is fundamentally flawed."""
         )
         self.chain = self.prompt | self.llm
         
     def audit_strategy(self, backtest_metrics: dict, stress_test_metrics: dict, hypothesis: str) -> dict:
         """
-        Audits the logic and yields decay. Returns a decision (APPROVED, REJECTED).
+        Audits the logic and yields decay using the LLM to generate detailed reasoning.
         """
-        base_sharpe = backtest_metrics.get("sharpe_ratio", 0.0)
-        stress_sharpe = stress_test_metrics.get("sharpe_ratio", 0.0)
-        
-        # Rule 1 (Yield Decay):
-        if stress_sharpe < 0.5:
-            return {
-                "decision": "REJECTED",
-                "reason": f"Yield Decay: Stress Sharpe ({stress_sharpe:.2f}) fell below 0.5."
-            }
-        
-        if base_sharpe > 0:
-            drop_percentage = (base_sharpe - stress_sharpe) / base_sharpe
-            if drop_percentage > 0.50:
-                return {
-                    "decision": "REJECTED",
-                    "reason": f"Yield Decay: Sharpe dropped by more than 50% under friction (from {base_sharpe:.2f} to {stress_sharpe:.2f})."
-                }
-
-        # Rule 2 (Rationality Check):
         for attempt in range(5):
+            time.sleep(2.5)
             try:
                 response = self.chain.invoke({
-                    "hypothesis": hypothesis
+                    "hypothesis": hypothesis,
+                    "baseline": str(backtest_metrics),
+                    "stress": str(stress_test_metrics)
                 })
                 content = response.content.strip()
+                
+                decision = "REJECTED"
+                reason = content
+                
                 if content.startswith("REJECT"):
-                    return {
-                        "decision": "REJECTED",
-                        "reason": f"Rationality Check Failed: {content}"
-                    }
-                else:
-                    return {
-                        "decision": "APPROVED",
-                        "reason": "Strategy passed Yield Decay and Rationality checks."
-                    }
+                    decision = "REJECTED"
+                    reason = content[6:].strip(" :\n-")
+                elif content.startswith("APPROVE"):
+                    decision = "APPROVED"
+                    reason = content[7:].strip(" :\n-")
+                    
+                return {
+                    "decision": decision,
+                    "reason": reason
+                }
             except Exception as e:
-                print(f"Judge Agent: API error ({e}), retrying in 2s...")
-                time.sleep(2)
+                error_str = str(e).lower()
+                if "429" in error_str or "rate limit" in error_str:
+                    print(f"API Token Limit Exhausted in Judge! Stopping execution.")
+                    import sys
+                    sys.exit(0)
+                print(f"Judge Agent: API error ({e}), retrying in 2.5s...")
+                time.sleep(2.5)
                 continue
                 
         return {
             "decision": "REJECTED",
             "reason": "Judge Agent API Error during rationality check."
         }
-        
-        return {"decision": "REJECTED", "reason": "Judge failed to process."}

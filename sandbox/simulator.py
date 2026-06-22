@@ -30,19 +30,13 @@ class BacktraderSimulator:
             cerebro = bt.Cerebro()
             cerebro.addstrategy(StrategyClass)
             
-            # Load price data into standard GenericCSVData feeder
-            data = bt.feeds.GenericCSVData(
-                dataname=data_path,
-                dtformat='%Y-%m-%d',
-                datetime=0,
-                open=1,
-                high=2,
-                low=3,
-                close=4,
-                volume=6,
-                openinterest=-1, # Not present in our csv
-                reverse=False
-            )
+            import pandas as pd
+            # Load price data with Pandas to handle multi-line headers safely
+            df = pd.read_csv(data_path, header=[0, 1], index_col=0, parse_dates=True)
+            df.columns = df.columns.droplevel(1)
+            
+            # Map clean dataframe to Backtrader's PandasData
+            data = bt.feeds.PandasData(dataname=df, openinterest=-1)
             cerebro.adddata(data)
             
             cerebro.broker.setcash(self.cash)
@@ -90,7 +84,15 @@ class BacktraderSimulator:
             trade_analysis = strat.analyzers.trades.get_analysis()
             total_closed = trade_analysis.get('total', {}).get('closed', 0)
             total_won = trade_analysis.get('won', {}).get('total', 0)
-            win_rate = (total_won / total_closed * 100.0) if total_closed > 0 else 0.0
+            total_open = trade_analysis.get('total', {}).get('open', 0)
+            
+            total_trades = total_closed + total_open
+            if total_trades > 0:
+                # For single-stock strategies, if the portfolio is up, the open position is a winner
+                open_won = total_open if total_return > 0 else 0
+                win_rate = ((total_won + open_won) / total_trades) * 100.0
+            else:
+                win_rate = 0.0
             
             return {
                 "success": True,

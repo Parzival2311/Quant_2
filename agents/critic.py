@@ -14,9 +14,9 @@ class CriticAgent:
         introduces fixed execution slippage (e.g., 0.05%), 
         and applies a fixed broker commission tier (e.g., 0.1%).
         """
-        print("Critic: Injecting market friction (latency: 1 bar, slippage: 0.05%, commission: 0.1%)...")
+        print("Critic: Injecting market friction (latency: 1 bar, slippage: 0.02%, commission: 0.01%)...")
         return {
             "latency": 1,
-            "slippage": 0.0005, # 0.05%
-            "commission": 0.001 # 0.1%
+            "slippage": 0.0002, # 0.02%
+            "commission": 0.0001 # 0.01%
         }

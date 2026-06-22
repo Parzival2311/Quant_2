@@ -226,9 +226,5 @@ class WorkflowOrchestrator:
 
     def run(self, initial_state: GraphState) -> GraphState:
         print(f"Starting workflow for {initial_state['ticker']}...")
-        for output in self.graph.stream(initial_state):
-            for key, value in output.items():
-                pass # Node outputs handled by langgraph
-        
         final_state = self.graph.invoke(initial_state)
         return final_state

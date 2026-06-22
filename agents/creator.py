@@ -25,6 +25,8 @@ CRITICAL REQUIREMENTS FOR SUCCESS:
 1. Risk Management: You MUST implement strict risk management. Include stop-loss and take-profit logic (e.g., exit if a trade drops by a certain percentage). Do not trade blindly.
 2. Signal Quality: Combine indicators (e.g., RSI with SMA) but use LAX parameters so trades actually trigger (e.g., RSI < 45 for oversold, instead of < 30).
 3. Position Sizing: Use `self.order_target_percent(target=0.95)` to automatically buy multiple shares using 95% of available cash in a single transaction.
+4. Swing Trading Holding Periods: You MUST force a trade exit if the position has been held for 90 days to avoid the next earnings cycle gap. You should target an average hold of 2-6 weeks. Track holding duration using `len(self) - self.bar_executed`.
+5. Execution Timing: Execute trades on the daily close to avoid intraday noise. In Backtrader, use `exectype=bt.Order.Close` (e.g., `self.sell(exectype=bt.Order.Close)` or `self.order_target_percent(target=0.0, exectype=bt.Order.Close)`).
 
 CONSTRAINTS:
 1. Output your response using exactly these XML tags:
@@ -43,17 +45,18 @@ class GeneratedStrategy(bt.Strategy):
     
     def __init__(self):
         # Initialize custom robust indicators here
-        pass
+        self.bar_executed = 0
         
     def next(self):
         # Implement entry/exit logic WITH strict risk management
         if not self.position:
             # Buy logic using multiple shares
             # e.g., self.order_target_percent(target=0.95)
+            # self.bar_executed = len(self)
             pass
         else:
-            # Risk management and sell logic
-            # e.g., self.close()
+            # Risk management, 90-day time limit, and sell logic
+            # e.g., if len(self) - self.bar_executed >= 90: self.order_target_percent(target=0.0, exectype=bt.Order.Close)
             pass
 </code>
 2. The strategy class MUST be named 'GeneratedStrategy' and inherit from bt.Strategy.

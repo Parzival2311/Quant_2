@@ -7,7 +7,7 @@ class JudgeAgent:
     The Logic Auditor.
     Compares baseline vs friction metrics, and parses the hypothesis for rationality.
     """
-    def __init__(self, model_name="llama-3.3-70b-versatile"):
+    def __init__(self, model_name="openai/gpt-oss-120b"):
         self.llm = ChatGroq(model_name=model_name, temperature=0.1, max_retries=2)
         
         self.prompt = PromptTemplate(
@@ -64,8 +64,8 @@ Answer strictly by starting with 'APPROVE' or 'REJECT', followed by a highly det
                 }
             except Exception as e:
                 error_str = str(e).lower()
-                if "429" in error_str or "rate limit" in error_str:
-                    print(f"API Token Limit Exhausted in Judge! Stopping execution.")
+                if any(x in error_str for x in ["429", "rate limit", "insufficient_quota", "402", "credit", "balance", "out of tokens"]):
+                    print(f"API Token/Credit Limit Exhausted in Judge! Stopping execution.")
                     import sys
                     sys.exit(0)
                 print(f"Judge Agent: API error ({e}), retrying in 2.5s...")

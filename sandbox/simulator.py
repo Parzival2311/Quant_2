@@ -40,6 +40,7 @@ class BacktraderSimulator:
             cerebro.adddata(data)
             
             cerebro.broker.setcash(self.cash)
+            cerebro.broker.set_coc(True) # Enable Cheat-on-Close for exectype=bt.Order.Close
             
             # Apply friction if any (Critic node)
             if friction_config:
